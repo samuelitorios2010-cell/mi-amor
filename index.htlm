@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Donde el universo nos encontró</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #06080d;
+      color: #eef2f7;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .ui {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 28px 24px;
+      background: radial-gradient(circle at center, transparent 35%, rgba(0, 0, 0, 0.55) 100%);
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      opacity: 0.65;
+    }
+    .center {
+      text-align: center;
+      max-width: 680px;
+      margin: auto;
+    }
+    .phrase {
+      font-size: clamp(1.35rem, 3.2vw, 2.3rem);
+      font-weight: 500;
+      line-height: 1.35;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+    .sub {
+      margin-top: 10px;
+      font-size: 0.95rem;
+      opacity: 0.7;
+      font-style: italic;
+    }
+    .bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      opacity: 0.75;
+    }
+    .btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div class="ui">
+    <div class="top">
+      <span>Donde el universo nos encontró</span>
+      <span id="counter">1 / 3</span>
+    </div>
+
+    <div class="center">
+      <div class="phrase" id="phrase">no señalaría una estrella.</div>
+      <div class="sub" id="sub"></div>
+    </div>
+
+    <div class="bottom">
+      <span>Toca la pantalla para continuar</span>
+      <button class="btn" id="nextBtn" type="button">Continuar →</button>
+    </div>
+  </div>
+
+  <script>
+    const scenes = [
+      { text: "no señalaría una estrella.", sub: "" },
+      { text: "Entre millones de posibilidades…", sub: "terminamos coincidiendo." },
+      { text: "Te señalaría a ti.", sub: "Para siempre" }
+    ];
+
+    let index = 0;
+    const phraseEl = document.getElementById("phrase");
+    const subEl = document.getElementById("sub");
+    const counterEl = document.getElementById("counter");
+    const nextBtn = document.getElementById("nextBtn");
+
+    function renderScene() {
+      phraseEl.style.opacity = 0;
+      setTimeout(() => {
+        const current = scenes[index];
+        phraseEl.textContent = current.text;
+        subEl.textContent = current.sub;
+        counterEl.textContent = `${index + 1} / ${scenes.length}`;
+        phraseEl.style.opacity = 1;
+      }, 200);
+    }
+
+    function advance(e) {
+      if (e) e.stopPropagation();
+      index = (index + 1) % scenes.length;
+      renderScene();
+    }
+
+    document.body.addEventListener("click", () => advance());
+    nextBtn.addEventListener("click", advance);
+
+    // Resplandor offscreen para las partículas
+    const glow = document.createElement("canvas");
+    glow.width = 64;
+    glow.height = 64;
+    const gctx = glow.getContext("2d");
+    const grad = gctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.4, "rgba(200,237,246,0.45)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, 64, 64);
+
+    window.Galaxy = class Galaxy {
+      constructor(random = Math.random) {
+        this.particles = Array.from({ length: 860 }, (_, i) => {
+          const radius = Math.pow(random(), 0.72);
+          return {
+            radius,
+            angle: radius * 10.5 + (i % 3) * ((Math.PI * 2) / 3) + (random() - 0.5) * (0.35 + radius * 0.65),
+            height: (random() - 0.5) * 0.15 * (1 - radius),
+            size: 0.35 + random() * 1.2,
+            opacity: 0.2 + random() * 0.65,
+            tint: (i % 5 === 0) ? "#e7c98b" : (i % 3 === 0) ? "#afc7f4" : "#c8edf6"
+          };
+        });
+      }
+
+      draw(ctx, x, y, radius, reveal, time, count, glowImg) {
+        if (reveal < 0.001) return;
+        ctx.save();
+        ctx.globalAlpha = reveal;
+        ctx.translate(x, y);
+        ctx.rotate(-0.28);
+        ctx.drawImage(glowImg, -radius * 0.65, -radius * 0.32, radius * 1.3, radius * 0.64);
+
+        const total = Math.min(count, this.particles.length);
+        for (let i = 0; i < total; i++) {
+          const p = this.particles[i];
+          const a = p.angle + time * 0.016;
+          const r = p.radius * radius * Math.min(1, reveal * 1.25);
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r * 0.42 + p.height * radius;
+
+          if (i % 38 === 0) {
+            ctx.globalAlpha = reveal * 0.18;
+            ctx.drawImage(glowImg, px - 9, py - 5, 18, 10);
+          }
+
+          ctx.globalAlpha = reveal * p.opacity;
+          ctx.fillStyle = p.tint;
+          ctx.beginPath();
+          ctx.arc(px, py, p.size * (0.6 + 0.4 * reveal), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.globalAlpha = reveal * 0.8;
+        ctx.drawImage(glowImg, -radius * 0.22, -radius * 0.14, radius * 0.44, radius * 0.28);
+        ctx.restore();
+      }
+    };
+
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const galaxy = new window.Galaxy();
+    let reveal = 0;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function loop(now) {
+      const t = now * 0.001;
+      reveal = Math.min(1, reveal + 0.012);
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      const baseRadius = Math.min(window.innerWidth, window.innerHeight) * 0.42;
+      galaxy.draw(ctx, window.innerWidth / 2, window.innerHeight / 2, baseRadius, reveal, t, galaxy.particles.length, glow);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
